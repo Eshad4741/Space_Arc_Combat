@@ -1,0 +1,652 @@
+from  OpenGL.GL import *
+from OpenGL.GLU import *
+from OpenGL.GLUT import *
+import sys
+import random
+import  math
+
+Window_height = 800
+Window_width = 1200
+Field_of_view = 70.0
+Near = 0.1
+Far = 500.0
+
+Radius_path = 18.0
+Height_path = -2.5
+Z_of_center = -36.0
+
+Menu = 0
+Run = 1
+Pause = 2
+Over = 3
+State = Menu
+
+Angle_ship = 0.0
+Speed_ship = 0.08
+Lives = 10
+Invincible = False
+Score = 0
+Alive = True
+
+Fire_power = []
+E_Fire_power = []
+Fire_power_speed = 1.1
+E_Fire_power_speed = 0.2
+
+Power_up = None
+Autogun = 'auto'
+Shotgun = 'shotgun'
+Laser = 'laser'
+auto_fire = 0
+cooldown = 7
+laser_active = False
+
+Foes = []
+starting_foes = 5
+Enemy_intercept = 0.10
+Min_Fr = 180
+Max_Fr = 400
+
+Power = []
+P_spawn_rate = 0.004
+p_starting_pos = Z_of_center - 40.0
+P_variation = {
+    'red' : Shotgun, 
+    'blue' : Laser, 
+    'green' : Autogun
+}
+
+Hyperspace_stars = []
+Num_stars = 180
+
+Quad = None
+
+def draw_text(b_l_x,b_l_y,string, font = GLUT_BITMAP_HELVETICA_18):
+    glColor3f(1,1,1)
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, Window_width, 0, Window_height)
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+    glRasterPos2f(b_l_x,b_l_y)
+    for character in string:
+        glutBitmapCharacter(font, ord(character))
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
+def Sphere(Radius):
+    gluSphere(Quad, Radius,16,12)
+
+def Cone(Radius_of_base, Height):
+    glPushMatrix()
+    glRotatef(90,1,0,0)
+    gluCylinder(Quad, Radius_of_base, 0.0, Height, 16,8)
+    glPopMatrix()
+
+def HyperSpace_initialization():
+    global Hyperspace_stars
+    Hyperspace_stars = []
+
+    for i in range(Num_stars):
+        x = random.uniform(-Radius_path * 1.8, Radius_path * 1.8)
+        y = random.uniform(Height_path - 10.0, Height_path + 10.0)
+        z = random.uniform(-220.0,-40.0)
+        length = random.uniform(0.6,2.2)
+        speed = random.uniform(0.45,1.2)
+        Hyperspace_stars.append([x,y,z,length,speed])
+
+def HyperSpace():
+    glBegin(GL_LINES)
+    for star in Hyperspace_stars:
+        x,y,z,length,speed = star
+        pulse = 0.75 + 0.25 * random.random()
+        glColor3f(pulse,pulse,pulse)
+        glVertex3f(x,y,z)
+        glVertex3f(x,y,z+length)
+        z += speed * 1.8
+        if z > 6.0:
+            x = random.uniform(-Radius_path * 2.0, Radius_path * 2.0)
+            y = random.uniform(Height_path - 12.0, Height_path + 12.0)
+            z = random.uniform(-220.0, -120.0)
+            length = random.uniform(0.6,2.2)
+            speed = random.uniform(0.45,1.2)
+        star[0] = x
+        star[1] = y
+        star[2] = z
+        star[3] = length
+        star[4] = speed
+    glEnd()
+
+def Arc_math(theta, center_z):
+    x = Radius_path * math.sin(theta)
+    y = Height_path
+    z = center_z + (Radius_path * math.cos(theta))
+    return x,y,z
+
+def Player():
+    player_x, player_y, player_z = Arc_math(Angle_ship, Z_of_center)
+    glPushMatrix()
+    glTranslatef(player_x,player_y,player_z)
+    glScalef(1.2,1.2,1.2)
+
+    glColor3f(0.40,0.70,1.00)
+    glutSolidCube(1.8)
+
+    glColor3f(0.3,0.6,1.0)
+    glPushMatrix()
+    glTranslatef(0.0,1.5,0.0)
+    glScalef(0.12,2.2,0.25)
+    glutSolidCube(1.8)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(0.0,-1.5,0.0)
+    glScalef(0.12,2.2,0.25)
+    glutSolidCube(1.8)
+    glPopMatrix()
+
+    glColor3f(0.25,0.6,1.0)
+    glPushMatrix()
+    glTranslatef(0.9,0.0,0.0)
+    glScalef(0.05,0.25,1.2)
+    glutSolidCube(1.8)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(-0.9,0.0,0.0)
+    glScalef(0.05,0.25,1.2)
+    glutSolidCube(1.8)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(-0.6,0.0,0.95)
+    glColor3f(0.9,0.7,0.2)
+    glutSolidSphere(0.30,14,14)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(0.6,0.0,0.95)
+    glColor3f(0.9,0.7,0.2)
+    glutSolidSphere(0.30,14,14)
+    glPopMatrix()
+
+    Pulsuate = 1.05 + 0.35 * random.random()
+    glColor3f(1.0,0.55,0.12)
+
+    glPushMatrix()
+    glTranslatef(-0.6,0.0,0.95)
+    glRotatef(90,0,1,0)
+    glutSolidCone(0.28, 0.9 * Pulsuate, 16,8)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(0.6,0.0,0.95)
+    glRotatef(90,0,1,0)
+    glutSolidCone(0.28, 0.9 * Pulsuate, 16,8)
+    glPopMatrix()
+
+    glPopMatrix()
+
+
+
+def Enemy_star(x,y,z):
+    
+    for i in range(5):
+        angle = math.radians(-90) + (math.tau / 5.0) * i
+        glPushMatrix()
+        glTranslatef(x,y,z)
+        glRotatef(math.degrees(angle) % 360.0, 0, 0, 1)
+        glColor3f(0.95,0.72,0.30)
+        Cone(0.25,1.0)
+        glPopMatrix()
+
+def Enemy_square(x,y,z):
+    glPushMatrix()
+    glTranslatef(x,y,z)
+    glColor3f(1.0,0.6,0.25)
+    glutSolidCube(2.0)
+    glPopMatrix()
+
+def Enemy_circle(x,y,z):
+    glPushMatrix()
+    glTranslatef(x,y,z)
+    glColor3f(0.7,0.9,1.0)
+    Sphere(1.1)
+    glPopMatrix()
+
+def enemy_spawn():
+
+    Enemy_type = random.choice(['square', 'sphere', 'star'])
+    Theta = random.uniform(-math.pi/2, math.pi/2)
+    Y_pos = Height_path
+    Z_behind_player = Z_of_center - random.uniform(18.0,60.0)
+    Fire_cooldown = random.randint(Min_Fr, Max_Fr)
+    Foes.append([Enemy_type, Theta, Y_pos, Z_behind_player, True, Fire_cooldown])
+
+def Enemy_initialization():
+    for i in range(starting_foes):
+        enemy_spawn()
+
+def power_up_spawn():
+    power = random.choice(['red','blue','green'])
+    Theta = random.uniform(-math.pi/2, math.pi/2)
+    z_position = p_starting_pos - random.uniform(0.0,40.0)
+    Power.append([power, Theta, z_position, True])
+
+def Enemy_pos(enemy):
+    enemy_type,theta,y,center_z,alive,fire_delay = enemy
+    return Arc_math(theta,center_z)
+
+def Enemy_re_pos(enemy):
+    enemy[0] = random.choice(['square', 'sphere', 'star'])
+    enemy[1] = random.uniform(-math.pi/2,math.pi/2)
+    enemy[2] = Height_path
+    enemy[3] = Z_of_center - random.uniform(18.0,60.0)
+    enemy[4] = True
+    enemy[5] = random.randint(Min_Fr,Max_Fr)
+
+def E_Fire_pattern(enemy):
+    Enemy_type, Theta, Y_pos, center_z, Alive, fire_delay = enemy
+    e_x,e_y,e_z = Arc_math(Theta, center_z)
+
+    if Enemy_type == 'square':
+        E_Fire_power.append([e_x - 1.2, e_y, e_z, -0.55, 0.0, +E_Fire_power_speed])
+        E_Fire_power.append([e_x + 1.2, e_y, e_z, +0.55, 0.0, +E_Fire_power_speed])
+    
+    elif Enemy_type == 'sphere':
+        for i in range(8):
+            angle = (math.tau / 8.0) * i
+            X_velocity = 0.55 * math.cos(angle)
+            Z_velocity =  0.55 * math.sin(angle) + 0.45
+            E_Fire_power.append([e_x,e_y,e_z,X_velocity,0.0,Z_velocity])
+    
+    elif Enemy_type == 'star':
+        for i in range(5):
+            angle = (math.tau / 5.0) * i
+            X_velocity = 0.6 * math.cos(angle)
+            Z_velocity = 0.6 * math.sin(angle) + 0.5
+            E_Fire_power.append([e_x,e_y,e_z,X_velocity,0.0,Z_velocity])
+
+
+def ship_fire():
+    global Fire_power, auto_fire, laser_active, Power_up
+
+    player_x,player_y,player_z = Arc_math(Angle_ship,Z_of_center )
+
+    if Power_up == Shotgun:
+        Fire_power.append([player_x - 0.25, player_y, player_z - 0.4, -0.18,0.0,-Fire_power_speed])
+        Fire_power.append([player_x + 0.00, player_y, player_z - 0.4, 0.00,0.0,-Fire_power_speed])
+        Fire_power.append([player_x + 0.25, player_y, player_z - 0.4, +0.18,0.0,-Fire_power_speed])
+    
+    elif Power_up == Autogun:
+        Fire_power.append([player_x, player_y, player_z - 0.4, 0.0,0.0,-Fire_power_speed])
+        auto_fire = 0
+    
+    elif Power_up == Laser:
+        laser_active = True
+        auto_fire = 0
+    else:
+        Fire_power.append([player_x,player_y,player_z - 0.4, 0.0, 0.0, -Fire_power_speed])
+
+def Hit_points(p_x,p_y,p_z,h_x,h_y,h_z,radius):
+    dx = p_x - h_x
+    dy = p_y - h_y
+    dz = p_z - h_z
+    if (dx * dx + dy * dy + dz * dz) <= (radius * radius):
+        return True
+    else:
+        return False
+
+def HUD():
+    draw_text(12, Window_height - 28, f"Score : {Score} Lives : {Lives} Power-Up : {Power_up or 'None'} Invincibility Cloak : {'ON' if Invincible else 'OFF'}")
+    draw_text(12, Window_height - 56, 'Controls: A/D Arc Movement | Space Fire | Cheat Auto: 1 | Cheat Shotgun: 2 | Cheat Laser: 3 | Cheat Invincible: I | P to Pause | R to Restart')
+
+def Game_Menu():
+    draw_text(Window_width // 2 - 300, Window_height // 2 + 80, 'ARC-Space-Survivor')
+
+def gameover():
+    draw_text(Window_width // 2 - 70, Window_height // 2 + 20, 'GAME OVER')
+    draw_text(Window_width // 2 - 140, Window_height // 2 - 20, 'Press R to Restart')
+
+def display():
+    global Z_of_center
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+    set_perspective()
+    HyperSpace()
+
+    if State in (Run,Pause):
+        if Alive == True:
+            Player()
+        
+        for foe in Foes:
+            if not foe[4]:
+                continue
+            e_x,e_y,e_z = Enemy_pos(foe)
+
+            if foe[0] == 'square':
+                Enemy_square(e_x,e_y,e_z)
+            elif foe[0] == 'sphere':
+                Enemy_circle(e_x,e_y,e_z)
+            elif foe[0] == 'star':
+                Enemy_star(e_x,e_y,e_z)
+        
+        for fire in Fire_power:
+            glPushMatrix()
+            glTranslatef(fire[0], fire[1], fire[2])
+            glColor3f(1.0,1.0,0.2)
+            Sphere(0.18)
+            glPopMatrix()
+        
+        for e_fire in E_Fire_power:
+            glPushMatrix()
+            glTranslatef(e_fire[0], e_fire[1], e_fire[2])
+            glColor3f(1.0,0.4,0.35)
+            Sphere(0.20)
+            glPopMatrix()
+        
+        if laser_active and Alive and Power_up == Laser:
+            p_x,p_y,p_z = Arc_math(Angle_ship, Z_of_center)
+            glLineWidth(4.0)
+            glBegin(GL_LINES)
+            glColor3f(0.2,1.0,1.0)
+            glVertex3f(p_x,p_y,p_z - 0.6)
+            glVertex3f(p_x,p_y, -Far * 0.9)
+            glEnd()
+            glLineWidth(1.0)
+
+        for p in Power:
+            color, Theta, center_z, Active = p
+            if Active == False:
+                continue
+           
+            e_x,e_y,e_z = Arc_math(Theta, center_z)
+
+            if color == 'red':
+                glColor3f(1.0,0.2,0.2)
+            elif color == 'green':
+                glColor3f(0.2,1.0,0.4)
+            elif color == 'blue':
+                glColor3f(0.2,0.5,1.0)
+            glPushMatrix()
+            glTranslatef(e_x,e_y,e_z)
+            glRotatef(180,1,0,0)
+            Cone(0.6,1.2)
+            glPopMatrix()
+        HUD()
+    if State == Menu:
+        Game_Menu()
+    elif State == Over:
+        gameover()
+    glutSwapBuffers()
+
+def Update(value):
+    global Z_of_center
+    global auto_fire, Fire_power,E_Fire_power, Foes, Power, Score, Lives, Alive
+
+    glutTimerFunc(16, Update, 0)
+
+    if State != Run:
+        glutPostRedisplay()
+        return
+    
+    if Power_up == Autogun and Alive == True:
+        auto_fire += 1
+
+        if auto_fire >= cooldown:
+            ship_fire()
+            auto_fire = 0
+    
+    updated_fire_power = []
+    for fire in Fire_power:
+        fire[0] += fire[3]
+        fire[1] += fire[4]
+        fire[2] += fire[5]
+
+        if -Far < fire[2] < 6.0:
+            updated_fire_power.append(fire)
+    
+    Fire_power = updated_fire_power
+
+    updated_E_fire_power = []
+
+    for E_fire in E_Fire_power:
+        E_fire[0] += E_fire[3]
+        E_fire[1] += E_fire[4]
+        E_fire[2] += E_fire[5]
+
+        if -Far < E_fire[2] < 30.0:
+            updated_E_fire_power.append(E_fire)
+    E_Fire_power = updated_E_fire_power
+
+    for foe in Foes:
+        if not foe[4]:
+            continue
+
+        foe[3] += Enemy_intercept
+        foe[5] -= 1
+
+        if foe[5] <= 0:
+            E_Fire_pattern(foe)
+            foe[5] = random.randint(Min_Fr,Max_Fr)
+        
+        e_x,e_y,e_z = Enemy_pos(foe)
+        if e_z > 12.0:
+            Enemy_re_pos(foe)
+    
+    Updated_power_up = []
+
+    for p in Power:
+        color, Theta, center_z, Active = p
+        if Active == False:
+            continue
+        center_z += Enemy_intercept
+        p[2] = center_z
+        e_x,e_y,e_z = Arc_math(Theta, Z_of_center)
+        
+
+        if Alive == True:
+            player_x,player_y,player_z = Arc_math(Angle_ship,center_z )
+            if Hit_points(player_x,player_y,player_z,e_x,e_y,e_z,1.2):
+                power_setting(P_variation[color])
+                p[3] = False
+                continue
+        
+        if e_z < 12.0:
+            Updated_power_up.append([color, Theta, center_z, True])
+    Power = Updated_power_up
+
+    if laser_active and Alive and Power_up == Laser:
+        player_x,player_y,player_z = Arc_math(Angle_ship, Z_of_center)
+        for foe in Foes:
+            if foe[4] == False:
+                continue
+            e_x,e_y,e_z = Enemy_pos(foe)
+            if abs(e_x - player_x) <= 0.9 and e_z < player_z and e_z > -Far:
+                Score += 10
+                Enemy_re_pos(foe)
+    
+    for foe in Foes:
+        if foe[4] == False:
+            continue
+        e_x,e_y,e_z = Enemy_pos(foe)
+        flat_lined = False
+        for fire in Fire_power:
+            if Hit_points(fire[0],fire[1],fire[2], e_x,e_y,e_z,1.2) == True:
+                Score += 10
+                Enemy_re_pos(foe)
+                flat_lined = True
+                fire[2] = 9999
+                break
+        
+        if flat_lined == True:
+            continue
+    if Alive == True and Invincible == False:
+        player_x,player_y,player_z = Arc_math(Angle_ship, Z_of_center)
+        updated_e_firepower_2 = []
+        hit_taken = False
+        for e_fire in E_Fire_power:
+            if Hit_points(e_fire[0],e_fire[1],e_fire[2], player_x,player_y,player_z,1.1) == True:
+                hit_taken = True
+                continue
+            updated_e_firepower_2.append(e_fire)
+        E_Fire_power[:] = updated_e_firepower_2
+
+        if hit_taken == True:
+            P_damage_taken()
+    
+    if random.random() < 0.001:
+        enemy_spawn()
+    if random.random() < P_spawn_rate:
+        power_up_spawn()
+    
+    glutPostRedisplay()
+    
+
+def P_damage_taken():
+    global Lives,Alive,State
+    Lives -= 1
+    if Lives <= 0:
+        Alive = False
+        Game_state_set(Over)
+
+def power_setting(guns):
+    global Power_up, laser_active, auto_fire
+    Power_up = guns
+    auto_fire = 0
+    if guns == Laser:
+        laser_active = True
+    else:
+        laser_active = False
+    
+
+def Keyboard(key,x,y):
+    global Angle_ship, Invincible, State
+
+    if State == Menu:
+        if key == b'\r' or key == b' ' or key == b'\n':
+            game_reset(game_redo = True)
+            Game_state_set(Run)
+            
+        return
+        
+    if key == b'P' or key == b'p':
+        if State == Pause:
+            Game_state_set(Run)
+        elif State == Run:
+            Game_state_set(Pause)
+        
+        return
+    if key == b'R' or key == b'r':
+        game_reset(game_redo = True)
+        Game_state_set(Run)
+        
+        return
+    if State != Run:
+        return
+    
+    if key == b'a':
+        Angle_ship = max(-math.pi / 2, Angle_ship - Speed_ship)
+    elif key == b'd':
+        Angle_ship = min(math.pi / 2, Angle_ship + Speed_ship)
+    elif key == b' ':
+        ship_fire()
+    elif key == b'1':
+        power_setting(Autogun)
+    elif key == b'2':
+        power_setting(Shotgun)
+    elif key == b'3':
+        power_setting(Laser)
+    elif key in (b'I', b'i'):
+        Invincible = not Invincible
+    
+
+def Game_state_set(state):
+    global State
+    State = state 
+
+def game_reset(game_redo = True):
+    global Angle_ship, Lives, Invincible,Score,Alive,Power_up,auto_fire,laser_active,Fire_power,E_Fire_power, Foes, Power
+    Angle_ship = 0.0
+    Lives = 10
+    Invincible = False
+    Score = 0
+    Alive = True
+    auto_fire = 0
+    Power_up = None
+    laser_active = False
+    Fire_power = []
+    E_Fire_power = []
+    Foes = []
+    Power = []
+    Enemy_initialization()
+    
+
+def reshape(width,height):
+    global Window_height,Window_width
+    Window_width = max(1,width)
+    Window_height = max(1,height)
+    glViewport(0,0,Window_width,Window_height)
+
+def init_Open():
+    global Quad
+    glClearColor(0.02,0.03,0.06,1.0)
+    glEnable(GL_DEPTH_TEST)
+    Quad = gluNewQuadric()
+    HyperSpace_initialization()
+
+def set_perspective():
+    glMatrixMode(GL_PROJECTION)
+    glLoadIdentity()
+    gluPerspective(Field_of_view, Window_width / max(1, Window_height) , Near, Far)
+    glMatrixMode(GL_MODELVIEW)
+    glLoadIdentity()
+    gluLookAt(
+        0.0,4.0,22.0,0.0,0.0,-60.0,0.0,1.0,0.0
+    )
+
+def main():
+    glutInit()
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH)
+    glutInitWindowSize(Window_width,Window_height)
+    glutInitWindowPosition(80,40)
+    glutCreateWindow(b"Arc Space Shooter")
+    glutFullScreen()
+    init_Open()
+    game_reset(game_redo = True)
+    Game_state_set(Menu)
+    glutDisplayFunc(display)
+    glutReshapeFunc(reshape)
+    glutKeyboardFunc(Keyboard)
+    glutTimerFunc(16,Update,0)
+    glutMainLoop()
+
+if __name__ == "__main__":
+    main()
+
+    
+    
+    
+
+
+
+
+
+
+
+    
+
+
+
+   
+
+
+
+
+
+
+
+
